@@ -1,6 +1,6 @@
 "use client";
-import {useState,type FormEvent} from "react";
-import {Building2,UserRound,MessageSquare,MapPin,Send,Plus,Mail,Handshake} from "lucide-react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import {Building2,UserRound,MessageSquare,MapPin,Send,Plus,Mail} from "lucide-react";
 import {partners,kinds,type BoardPost} from "../data/network";
 import {Dialog,Select,SearchBox,Empty,fmt} from "./ui";
 import type {Profile} from "./onboarding";
@@ -8,7 +8,7 @@ export type Partner=typeof partners[number];
 export type Reply={id:string;parent:string;author:string;date:number;message:string};
 export type Inquiry={id:string;partner:string;author:string;date:number;message:string};
 export type Workspace={posts:BoardPost[];replies:Reply[];sent:Inquiry[]};
-export type Modal={kind:"profile"}|{kind:"new"}|{kind:"post";post:BoardPost}|{kind:"partner";partner:Partner}|{kind:"sent"};
+export type Modal={kind:"profile"}|{kind:"new"}|{kind:"post";post:BoardPost}|{kind:"partner";partner:Partner;study?:string;studyContact?:boolean}|{kind:"sent"};
 export type Write=(payload:Record<string,string>)=>Promise<void>;
 const priorities:Record<string,string>={"Researcher or trainee":"Pilot site","Clinician or practitioner":"Pilot site","Study coordinator":"Recruitment","Health system or pilot site":"Pilot site","Patient, caregiver or advocate":"Community input","Community organization":"Community input","Startup or industry partner":"Funding","Funder or investor":"Funding","Tech transfer team":"Funding"};
 export function prioritiesFor(profile:Profile){return profile.roles.map(r=>priorities[r]).filter(Boolean);}
@@ -18,7 +18,7 @@ export function Directory({profile,open,sentCount,context}:{profile:Profile;open
  const list=partners.filter(p=>(!kind||p.focus===kind)&&Object.values(p).join(" ").toLowerCase().includes(q.toLowerCase().trim())).sort((a,b)=>Number(wanted.includes(b.focus))-Number(wanted.includes(a.focus)));
  return <section><div className="section-head"><h2>Partner directory</h2><button onClick={()=>open({kind:"sent"})}><Mail size={16}/>Sent inquiries ({sentCount})</button></div>{context&&<p className="context">Exploring partners for <strong>{context}</strong></p>}
  <div className="tools"><SearchBox hint="Search by name, location, or capability" value={q} onChange={setQ}/><Select label="Partner capability" value={kind} onChange={setKind} options={kinds} placeholder="All capabilities"/></div><div className="list-meta">{list.length} partners{wanted.length>0?" · Ranked for your roles":""}</div>
- {list.map(p=><article className="network-row" key={p.id}><div className="entity-icon">{p.id==="jordan"?<UserRound/>:<Building2/>}</div><div><div className="eyeline">{p.type}</div><h3><button onClick={()=>open({kind:"partner",partner:p})}>{p.name}</button></h3><span className="location"><MapPin size={14}/>{p.location}</span><dl className="mini-facts"><div><dt>Can offer</dt><dd>{p.offer}</dd></div><div><dt>Still to confirm</dt><dd>{p.confirm}</dd></div></dl><button className="text-btn" onClick={()=>open({kind:"partner",partner:p})}>View partner</button></div></article>)}
+ {list.map(p=><article className="network-row" key={p.id}><div className="entity-icon">{p.id==="jordan"?<UserRound/>:<Building2/>}</div><div><div className="eyeline">{p.type}</div><h3><button onClick={()=>open({kind:"partner",partner:p,study:context})}>{p.name}</button></h3><span className="location"><MapPin size={14}/>{p.location}</span><dl className="mini-facts"><div><dt>Can offer</dt><dd>{p.offer}</dd></div><div><dt>Still to confirm</dt><dd>{p.confirm}</dd></div></dl><button className="text-btn" onClick={()=>open({kind:"partner",partner:p,study:context})}>View partner</button></div></article>)}
  {!list.length&&<Empty><h3>No matching partners</h3><button onClick={()=>{setKind("");setQ("");}}>Clear filters</button></Empty>}</section>;
 }
 export function Board({data,open,profile}:{data:Workspace;open:(m:Modal)=>void;profile:Profile}) {
@@ -28,7 +28,7 @@ export function Board({data,open,profile}:{data:Workspace;open:(m:Modal)=>void;p
  {list.map(p=><article className="study-row" key={p.id}><div className="eyeline"><span className="square amber"/>{p.kind}<i/><span className="submeta">{fmt(p.date)}</span></div><h3><button onClick={()=>open({kind:"post",post:p})}>{p.title}</button></h3><div className="citation">{p.author}</div><p>{p.need}</p><button className="text-btn" onClick={()=>open({kind:"post",post:p})}><MessageSquare size={15}/>View request · {data.replies.filter(r=>r.parent===p.id).length} replies</button></article>)}
  {!list.length&&<Empty><h3>No requests found</h3><button onClick={()=>{setKind("");setQ("");}}>Clear filters</button></Empty>}</section>;
 }
-function ContactForm({mode,name,submit,initial=""}:{mode:"post"|"reply"|"contact";name:string;submit:(fields:Record<string,string>)=>Promise<void>;initial?:string}){
+function BoardForm({mode,name,submit}:{mode:"post"|"reply";name:string;submit:(fields:Record<string,string>)=>Promise<void>}){
  const [busy,setBusy]=useState(false),[err,setErr]=useState(""),[id]=useState(()=>crypto.randomUUID());
  async function handle(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy)return; const form=e.currentTarget;
@@ -40,14 +40,123 @@ function ContactForm({mode,name,submit,initial=""}:{mode:"post"|"reply"|"contact
  <label className="formlabel">Request title<input name="title" maxLength={140} required placeholder="e.g. Clinical site for a six-week pilot"/></label>
  <label className="formlabel">Type of help<select name="kind" required>{kinds.map(k=><option key={k}>{k}</option>)}</select></label>
  <label className="formlabel">What do you need?<textarea name="need" maxLength={1800} required rows={3}/></label>
- <label className="formlabel">What can your team provide?<textarea name="offer" maxLength={1800} required rows={3}/></label></>:<label className="formlabel">{mode==="reply"?"How can you help?":"Your inquiry"}<textarea name="message" defaultValue={initial} maxLength={1800} required rows={4} placeholder={mode==="reply"?"Describe what you can offer and your next step.":"Describe your project and what you need to confirm."}/></label>}
- {err&&<p role="alert" className="error">{err}</p>}<div className="form-actions"><button disabled={busy} className="primary"><Send size={15}/>{busy?"Saving…":mode==="post"?"Publish request":mode==="reply"?"Post reply":"Send demo inquiry"}</button></div></form>;
+ <label className="formlabel">What can your team provide?<textarea name="offer" maxLength={1800} required rows={3}/></label></>:<label className="formlabel">How can you help?<textarea name="message" maxLength={1800} required rows={4} placeholder="Describe what you can offer and your next step."/></label>}
+ {err&&<p role="alert" className="error">{err}</p>}<div className="form-actions"><button disabled={busy} className="primary"><Send size={15}/>{busy?"Saving…":mode==="post"?"Publish request":"Post reply"}</button></div></form>;
 }
-export function NetworkDialog({modal,close,data,write,profile,open,context}:{modal:Exclude<Modal,{kind:"profile"}>;close:()=>void;data:Workspace;write:Write;profile:Profile;open:(m:Modal)=>void;context:string}){
- const [compose,setCompose]=useState(false);
- if(modal.kind==="new")return <Dialog title="Post a request" close={close}><div className="kicker">Ask Board</div><h2>Post a request</h2><ContactForm mode="post" name={profile.name} submit={async f=>{await write({...f,op:"post"});close();}}/></Dialog>;
+
+function PartnerThread({partner,study,name,messages,write}: {
+  partner: Partner;
+  study?: string;
+  name: string;
+  messages: Inquiry[];
+  write: Write;
+}) {
+  const [author, setAuthor] = useState(name);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const history = useRef<HTMLDivElement>(null);
+  const attempt = useRef<{id:string; author:string; message:string} | null>(null);
+  // The demo endpoint stores inquiry text, so include the study in the saved message.
+  const subject = study ? `Re: ${study}\n\n` : "";
+  const legacySubject = study ? `I’m exploring a project related to “${study}”.` : "";
+  const threadMessages = study ? messages.filter(({message})=>message.startsWith(subject)||message.startsWith(legacySubject)) : messages;
+  const messageLimit = 1800 - subject.length;
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const field = composer.current?.form?.elements.namedItem("author") ?? composer.current;
+      if (field instanceof HTMLElement) field.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+    // Focus the first empty field only when the chat opens.
+  }, []);
+
+  useEffect(() => {
+    if (history.current) history.current.scrollTop = history.current.scrollHeight;
+  }, [threadMessages.length]);
+
+  useEffect(() => {
+    if (!status) return;
+    composer.current?.focus({preventScroll:true});
+    composer.current?.scrollIntoView({block:"nearest"});
+  }, [status]);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending || !author.trim() || !draft.trim()) return;
+    const trimmedAuthor = author.trim();
+    const message = subject + draft.trim();
+    // Reuse the same ID if a request succeeded before the connection dropped.
+    if (attempt.current?.author !== trimmedAuthor || attempt.current?.message !== message) {
+      attempt.current = {id: crypto.randomUUID(), author: trimmedAuthor, message};
+    }
+    setSending(true);
+    setError("");
+    setStatus("");
+    try {
+      await write({...attempt.current, op:"contact", partner:partner.id});
+      attempt.current = null;
+      setDraft("");
+      setStatus("Demo message saved.");
+    } catch {
+      setError("Couldn’t confirm the message was saved. Try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return <section className="partner-thread" aria-labelledby="partner-thread-title">
+    <h3 id="partner-thread-title">Message {partner.contact}</h3>
+    {study&&<p className="thread-subject">Re: {study}</p>}
+    <p className="muted">Demo conversation. Sent messages are saved here.</p>
+    <div className="thread-history" role="log" aria-label="Sent messages" ref={history}>
+      {!threadMessages.length&&<p className="muted thread-empty">Start the conversation with a question.</p>}
+      {threadMessages.map(message=><article className="thread-message" key={message.id}>
+        <small>{message.author} · {fmt(message.date)}</small>
+        <p>{subject&&message.message.startsWith(subject)?message.message.slice(subject.length):message.message}</p>
+      </article>)}
+    </div>
+    <form className="thread-form" onSubmit={send}>
+      {!name&&<label className="formlabel">Your name or team<input name="author" value={author}
+        onChange={event=>setAuthor(event.target.value)} readOnly={sending} autoComplete="name" maxLength={80} required/></label>}
+      <div className="thread-compose">
+        <label className="formlabel">Message<textarea ref={composer} value={draft}
+          onChange={event=>setDraft(event.target.value)} rows={2} maxLength={messageLimit}
+          readOnly={sending} required placeholder="Write a message…"/></label>
+        <button className="primary" type="submit" disabled={sending||!draft.trim()||!author.trim()}>
+          <Send size={15}/>{sending?"Sending…":"Send"}
+        </button>
+      </div>
+      {error&&<p role="alert" className="error">{error}</p>}
+      <p role="status" className="thread-status">{status}</p>
+    </form>
+  </section>;
+}
+
+export function NetworkDialog({modal,close,data,write,profile}:{modal:Exclude<Modal,{kind:"profile"}>;close:()=>void;data:Workspace;write:Write;profile:Profile}){
+ const [compose,setCompose]=useState(modal.kind==="partner"&&!!modal.studyContact);
+ if(modal.kind==="new")return <Dialog title="Post a request" close={close}><div className="kicker">Ask Board</div><h2>Post a request</h2><BoardForm mode="post" name={profile.name} submit={async f=>{await write({...f,op:"post"});close();}}/></Dialog>;
  if(modal.kind==="sent")return <Dialog title="Sent inquiries" close={close}><div className="kicker">Matching</div><h2>Sent inquiries</h2><p className="muted">Inquiries in this demo workspace are recorded here.</p>{data.sent.length?data.sent.map(s=><article className="reply" key={s.id}><div className="eyeline">{fmt(s.date)}</div><h3>{partners.find(p=>p.id===s.partner)?.name}</h3><p>{s.message}</p><small>From {s.author}</small></article>):<Empty>Your sent inquiries will appear here after you contact a demo partner.</Empty>}</Dialog>;
- if(modal.kind==="partner"){const p=modal.partner;return <Dialog title={p.name} close={close}><div className="kicker">{p.type} · Demo partner</div><h2>{p.name}</h2><span className="location"><MapPin size={15}/>{p.location}</span><p className="lead-text">{p.summary}</p><dl className="facts"><div><dt>Can offer</dt><dd>{p.offer}</dd></div><div><dt>Still to confirm</dt><dd>{p.confirm}</dd></div><div><dt>Contact</dt><dd>{p.contact} · {p.role}</dd></div></dl>{compose?<ContactForm mode="contact" name={profile.name} initial={context?"I’m exploring a project related to “"+context+"”. ":""} submit={async f=>{await write({...f,op:"contact",partner:p.id});open({kind:"sent"});}}/>:<button className="primary" onClick={()=>setCompose(true)}><Handshake size={17}/>Contact partner</button>}</Dialog>}
+ if(modal.kind==="partner"){
+  const {partner, study, studyContact}=modal;
+  const messages=data.sent.filter(message=>message.partner===partner.id).sort((a,b)=>a.date-b.date);
+  return <Dialog title={partner.name} close={close}>
+    <div className="kicker">{studyContact?"Study contact":partner.type} · Demo partner</div>
+    <h2>{partner.name}</h2>
+    <span className="location"><MapPin size={15}/>{partner.location}</span>
+    {!compose&&<p className="lead-text">{partner.summary}</p>}
+    <dl className={compose?"facts chat-facts":"facts"}>
+      <div><dt>Can offer</dt><dd>{partner.offer}</dd></div>
+      <div><dt>Still to confirm</dt><dd>{partner.confirm}</dd></div>
+      {!compose&&<div><dt>Contact</dt><dd>{partner.contact} · {partner.role}</dd></div>}
+    </dl>
+    {compose?<PartnerThread partner={partner} study={study} name={profile.name} messages={messages} write={write}/>:
+      <button className="primary" onClick={()=>setCompose(true)}><MessageSquare size={17}/>Message partner</button>}
+  </Dialog>;
+ }
  const p=modal.post; const responses=data.replies.filter(r=>r.parent===p.id);
- return <Dialog title={p.title} close={close}><div className="kicker">{p.kind} · {fmt(p.date)}</div><h2>{p.title}</h2><div className="citation">{p.author}</div><dl className="facts"><div><dt>Team needs</dt><dd>{p.need}</dd></div><div><dt>Team provides</dt><dd>{p.offer}</dd></div></dl><h3>Replies ({responses.length})</h3>{responses.map(r=><div className="reply" key={r.id}><strong>{r.author}</strong><small>{fmt(r.date)}</small><p>{r.message}</p></div>)}{compose?<ContactForm mode="reply" name={profile.name} submit={async f=>{await write({...f,op:"reply",parent:p.id});setCompose(false);}}/>:<button className="primary" onClick={()=>setCompose(true)}><MessageSquare size={16}/>Offer help</button>}</Dialog>
+ return <Dialog title={p.title} close={close}><div className="kicker">{p.kind} · {fmt(p.date)}</div><h2>{p.title}</h2><div className="citation">{p.author}</div><dl className="facts"><div><dt>Team needs</dt><dd>{p.need}</dd></div><div><dt>Team provides</dt><dd>{p.offer}</dd></div></dl><h3>Replies ({responses.length})</h3>{responses.map(r=><div className="reply" key={r.id}><strong>{r.author}</strong><small>{fmt(r.date)}</small><p>{r.message}</p></div>)}{compose?<BoardForm mode="reply" name={profile.name} submit={async f=>{await write({...f,op:"reply",parent:p.id});setCompose(false);}}/>:<button className="primary" onClick={()=>setCompose(true)}><MessageSquare size={16}/>Offer help</button>}</Dialog>
 }
