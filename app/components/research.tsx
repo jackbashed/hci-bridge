@@ -12,7 +12,7 @@ export function Research({studies,saved,toggle,topic,setTopic,onlySaved,setOnlyS
  function clear(){setTopic("");setQuery("");setYear("");setPopulation("");}
  return <section className="feed" aria-label="Study results" id="results">
   <div className="feed-tabs"><button className={!onlySaved?"active":""} onClick={()=>setOnlySaved(false)}><BookOpen size={17}/>All studies</button><button className={onlySaved?"active":""} onClick={()=>setOnlySaved(true)}><Bookmark size={16}/>Saved <span className="count">{saved.length}</span></button></div>
-  <div className="tools"><SearchBox value={query} onChange={setQuery} hint="Search studies, topics, or authors"/><button className={"filter-btn "+(filters||year||population||topic?"chosen":"")} aria-expanded={filters} aria-controls="study-filters" onClick={()=>setFilters(!filters)}><SlidersHorizontal size={16}/>Filter studies</button></div>
+  <div className="tools" data-tutorial="research-filters"><SearchBox value={query} onChange={setQuery} hint="Search studies, topics, or authors"/><button className={"filter-btn "+(filters||year||population||topic?"chosen":"")} aria-expanded={filters} aria-controls="study-filters" onClick={()=>setFilters(!filters)}><SlidersHorizontal size={16}/>Filter studies</button></div>
   <div className="filters" id="study-filters" hidden={!filters}><Select label="Topic" value={topic} onChange={setTopic} options={topics} placeholder="All topics"/><Select label="Publication year" value={year} onChange={setYear} options={Array.from(new Set(studies.map(s=>String(s.year))))} placeholder="All years"/><Select label="Patient population" value={population} onChange={setPopulation} options={Array.from(new Set(studies.map(s=>s.population).filter(Boolean))).sort()} placeholder="All populations"/></div>
   <div className="list-meta"><span>{data.length} {data.length===1?"study":"studies"}{topic?" · "+topic:""} {active&&<button className="text-btn" onClick={clear}>Clear filters</button>}</span><Select label="Sort studies" value={sort} onChange={setSort} options={["Newest first","Oldest first"]}/></div>
   {data.map(s=><article className="study-row" key={s.id}><div className="row-head"><div className="eyeline"><span className="square"/>{s.type}<i/> <span className="submeta">{fmt(s.date)}</span></div><button className={"icon-btn save "+(saved.includes(s.id)?"on":"")} aria-label={(saved.includes(s.id)?"Unsave ":"Save ")+s.title} aria-pressed={saved.includes(s.id)} onClick={()=>toggle(s.id)}><Bookmark size={18} fill={saved.includes(s.id)?"currentColor":"none"}/></button></div>
@@ -53,7 +53,7 @@ export function StudyDialog({paper,saved,toggle,close,connect,browseMatching}: {
     </div>
     <div className="form-actions">
       <button onClick={toggle}>{saved?<Check size={16}/>:<Bookmark size={16}/>} {saved?"Saved to library":"Save study"}</button>
-      <button className="primary" aria-expanded={connect?undefined:showOptions}
+      <button className="primary" data-tutorial="study-contact" aria-expanded={connect?undefined:showOptions}
         aria-controls={connect?undefined:"study-contact-options"}
         onClick={connect??(()=>setShowOptions(!showOptions))}>
         <Users size={16}/>Connect with Researcher

@@ -7,21 +7,28 @@ import {Directory,Board,NetworkDialog,prioritiesFor,type Modal,type Workspace} f
 import {seededPosts,partners,goals} from "./data/network";
 import { workspaceRequest } from "./workspace";
 import { SubmitResearch } from "./components/submit-research";
+import { rememberTutorial, shouldOfferTutorial, Tutorial, tutorialSteps } from "./components/tutorial";
 import catalog from "./data/studies.json";
 
 const pages=[{key:"library",name:"Research library",icon:LibraryBig},{key:"matching",name:"Matching",icon:UsersRound},{key:"asks",name:"Ask Board",icon:MessageSquareText}] as const;
 type View=typeof pages[number]["key"];
 const headings={library:["Research library","Find studies that fit your practice across biomedical research."],matching:["Matching","Find people and organizations with the resources your project needs."],asks:["Ask Board","Share a specific research need or offer your team’s help."]};
 const feature="Mobility & rehabilitation";
+const tutorialPaper:Paper = catalog.find(p=>p.demoContactPartnerId) ?? catalog[0];
 function currentView():View{return pages.find(p=>"#"+p.key===location.hash)?.key||"library";}
 function readLocal(key:string,fallback:unknown){try{return JSON.parse(localStorage.getItem(key)||"null")??fallback;}catch{return fallback;}}
 export default function Home(){
- const [view,setView]=useState<View>("library"),[profile,setProfile]=useState<Profile>(emptyProfile),[saved,setSaved]=useState<string[]>([]),[topic,setTopic]=useState(""),[onlySaved,setOnlySaved]=useState(false);
+ const [activeView,setView]=useState<View>("library"),[profile,setProfile]=useState<Profile>(emptyProfile),[saved,setSaved]=useState<string[]>([]),[topic,setTopic]=useState(""),[onlySaved,setOnlySaved]=useState(false);
  const [modal,setModal]=useState<Modal|null>(null),[paper,setPaper]=useState<Paper|null>(null),[context,setContext]=useState(""),[toast,setToast]=useState(""),[err,setErr]=useState(false);
  const [submitting,setSubmitting]=useState(false);
  const [lastPublished,setLastPublished]=useState("");
  const [submitted,setSubmitted]=useState<Paper[]>([]);
+ const [tutorial,setTutorial]=useState<"welcome"|number|null>(()=>shouldOfferTutorial()?"welcome":null);
+ const scrollBeforeTour=useRef(0);
  const refreshVersion=useRef(0);
+ const tutorialStep=typeof tutorial==="number"?tutorialSteps[tutorial]:undefined;
+ const view=tutorialStep?.view??activeView;
+ const openPaper=tutorialStep?.target==="study-contact"?tutorialPaper:paper;
  const studies=[...catalog,...submitted];
  function onPublished(p:Paper){
    refreshVersion.current++;
@@ -39,8 +46,22 @@ export default function Home(){
  function finish(p:Profile){localStorage.setItem("bridge-profile-v1",JSON.stringify(p));setProfile(p);setTopic(p.interest);setOnlySaved(false);go(p.goal===goals[0]?"library":p.goal===goals[2]?"matching":"asks");setToast("Profile preferences saved");}
  async function write(f:Record<string,string>){const res=await workspaceRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(f)});if(!res.ok)throw Error();await refresh();if(f.op!=="contact")setToast(f.op==="post"?"Request posted":"Reply posted");}
  function filterTopic(t:string){setTopic(t);setOnlySaved(false);setTimeout(()=>document.getElementById("results")?.scrollIntoView({behavior:"smooth",block:"start"}),10);}
+ function replayTutorial(){setModal(null);setTutorial("welcome");}
+ function dismissTutorial(){
+   rememberTutorial();
+   setTutorial(null);
+   if(typeof tutorial==="number")requestAnimationFrame(()=>window.scrollTo({top:scrollBeforeTour.current,behavior:"instant"}));
+ }
+ function advanceTutorial(){
+   if(tutorial==="welcome"){
+     scrollBeforeTour.current=window.scrollY;
+     setTutorial(0);
+   }else if(typeof tutorial==="number"&&tutorial<tutorialSteps.length-1){
+     setTutorial(tutorial+1);
+   }else dismissTutorial();
+ }
  const wanted=prioritiesFor(profile);const spotlight=partners.find(p=>wanted.includes(p.focus))||partners[0];
- const studyContact=paper?.demoContactPartnerId ? partners.find(partner=>partner.id===paper.demoContactPartnerId) : undefined;
+ const studyContact=openPaper?.demoContactPartnerId ? partners.find(partner=>partner.id===openPaper.demoContactPartnerId) : undefined;
  return <><a className="skip" href="#workspace">Skip to workspace</a><header className="top"><div className="nav-inner"><a className="wordmark" href="#library" onClick={e=>{e.preventDefault();go("library");}}><img src="./favicon.svg" alt=""/>Bridge</a><nav aria-label="Workspace">{pages.map(({key,name,icon:Icon})=><a key={key} href={"#"+key} aria-current={view===key?"page":undefined} onClick={e=>{e.preventDefault();go(key);}} className={view===key?"active":""}><Icon size={17}/>{name}</a>)}</nav><button className="profile-nav" onClick={()=>setModal({kind:"profile"})}><span className="avatar">{profile.name?profile.name.slice(0,1).toUpperCase():<UserRound size={16}/>}</span><span>{profile.name||"My profile"}</span><ChevronDown size={14}/></button></div></header>
  <main className="wrap" id="workspace"><div className="page-intro"><div><h1>{headings[view][0]}</h1><p>{headings[view][1]}</p></div>{view==="library"&&<div className="library-actions"><button className="primary" onClick={()=>setSubmitting(true)}><Plus size={16}/>Submit research</button><button className="saved-short" onClick={()=>{setTopic("");setOnlySaved(true);setTimeout(()=>document.getElementById("results")?.scrollIntoView({behavior:"smooth"}),5);}}><Bookmark size={16}/>Saved studies <span>{saved.length}</span></button></div>}</div>
  {view==="library"&&<section className="featured-collection" aria-labelledby="collection-title"><div><div className="kicker"><Layers3 size={14}/>Featured collection</div><h2 id="collection-title">{feature}</h2></div><button onClick={()=>filterTopic(feature)}><BookOpen size={15}/>Explore collection</button></section>}
@@ -52,9 +73,11 @@ export default function Home(){
  {view!=="asks"&&<section className="rail-block"><div className="rail-heading"><MessageSquareText size={17}/><h2>From the Ask Board</h2></div>{data.posts.slice(0,2).map(p=><button key={p.id} className="rail-post" onClick={()=>setModal({kind:"post",post:p})}><span className="kicker">{p.kind}</span><strong>{p.title}</strong></button>)}<button className="text-btn" onClick={()=>go("asks")}>View all requests</button></section>}
  {view==="asks"&&<section className="rail-block"><div className="rail-heading"><UsersRound size={17}/><h2>Partner spotlight</h2></div><p>{spotlight.name}</p><button className="text-btn" onClick={()=>setModal({kind:"partner",partner:spotlight})}>View partner profile</button></section>}
  </aside></div><footer><span className="wordmark small"><img src="./favicon.svg" alt=""/>Bridge</span><span>Research workspace</span></footer></main>
- {modal?.kind==="profile"&&<Onboarding profile={profile} finish={finish} close={()=>setModal(null)}/>}
+ {modal?.kind==="profile"&&<Onboarding profile={profile} finish={finish} close={()=>setModal(null)} replayTutorial={replayTutorial}/>}
  {modal&&modal.kind!=="profile"&&<NetworkDialog key={modal.kind+("post" in modal?modal.post.id:"partner" in modal?modal.partner.id:"")} modal={modal} profile={profile} data={data} close={()=>setModal(null)} write={write}/>}
  {submitting&&<SubmitResearch close={()=>setSubmitting(false)} published={onPublished}/>}
- {paper&&!modal&&<StudyDialog key={paper.id} paper={paper} saved={saved.includes(paper.id)} toggle={()=>toggle(paper.id)} close={()=>setPaper(null)} browseMatching={()=>go("matching",paper.title)} connect={studyContact?()=>setModal({kind:"partner",partner:studyContact,study:paper.title,studyContact:true}):undefined}/>}
- {toast&&<div className="toast" role="status"><Check size={16}/>{toast}</div>}</>
+ {openPaper&&!modal&&<StudyDialog key={openPaper.id} paper={openPaper} saved={saved.includes(openPaper.id)} toggle={()=>toggle(openPaper.id)} close={()=>setPaper(null)} browseMatching={()=>go("matching",openPaper.title)} connect={studyContact?()=>setModal({kind:"partner",partner:studyContact,study:openPaper.title,studyContact:true}):undefined}/>}
+ {toast&&<div className="toast" role="status"><Check size={16}/>{toast}</div>}
+ {tutorial!==null&&<Tutorial stage={tutorial} advance={advanceTutorial} back={()=>{if(typeof tutorial==="number"&&tutorial>0)setTutorial(tutorial-1);}} skip={dismissTutorial}/>}
+ </>
 }
