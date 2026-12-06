@@ -43,7 +43,7 @@ export function StudyDialog({paper,saved,toggle,close,connect,browseMatching}: {
     <p className="lead-text">{paper.summary}</p>
     {(paper.applies||paper.limits||paper.needs)&&<dl className="facts">
       {paper.applies&&<div><dt>Who was studied</dt><dd>{paper.applies}</dd></div>}
-      {paper.limits&&<div><dt>Limitations</dt><dd>{paper.limits}</dd></div>}
+      {paper.limits&&<div data-tutorial="study-limits"><dt>Limitations</dt><dd>{paper.limits}</dd></div>}
       {paper.needs&&<div><dt>What you’d need</dt><dd>{paper.needs}</dd></div>}
     </dl>}
     <div className="source">

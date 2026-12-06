@@ -105,7 +105,7 @@ dialog:has(.partner-thread, .study-contact-options:not([hidden])) .dialog-top {
   top: var(--tour-card-y, 14px);
   left: var(--tour-card-x, 14px);
   width: min(390px, calc(100% - 28px));
-  max-height: calc(100% - 28px);
+  max-height: min(calc(100% - 28px), var(--tour-card-max-height, 100%));
   overflow: auto;
   padding: 14px 16px 16px;
   background: white;
@@ -117,7 +117,8 @@ dialog:has(.partner-thread, .study-contact-options:not([hidden])) .dialog-top {
 .tutorial-meta { display: flex; align-items: center; justify-content: space-between; margin: -5px 0 3px; }
 .tutorial-meta .text-btn { min-height: 44px; padding-inline: 6px; }
 .tutorial-card h2 { font-size: 1.65rem; }
-.tutorial-card p { margin-top: 6px; color: var(--muted); font-size: .94rem; }
+.tutorial-copy p { margin-top: 9px; color: var(--muted); font-size: .93rem; line-height: 1.45; }
+.tutorial-copy strong { display: block; color: var(--ink); }
 .tutorial-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .tutorial-actions button { min-height: 44px; }
 .profile-tutorial-link { margin-top: 14px; min-height: 44px; }

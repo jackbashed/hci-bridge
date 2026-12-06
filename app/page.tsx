@@ -7,7 +7,7 @@ import {Directory,Board,NetworkDialog,prioritiesFor,type Modal,type Workspace} f
 import {seededPosts,partners,goals} from "./data/network";
 import { workspaceRequest } from "./workspace";
 import { SubmitResearch } from "./components/submit-research";
-import { rememberTutorial, shouldOfferTutorial, Tutorial, tutorialSteps } from "./components/tutorial";
+import { pilotQuestion, rememberTutorial, shouldOfferTutorial, Tutorial, tutorialSteps } from "./components/tutorial";
 import catalog from "./data/studies.json";
 
 const pages=[{key:"library",name:"Research library",icon:LibraryBig},{key:"matching",name:"Matching",icon:UsersRound},{key:"asks",name:"Ask Board",icon:MessageSquareText}] as const;
@@ -15,6 +15,8 @@ type View=typeof pages[number]["key"];
 const headings={library:["Research library","Find studies that fit your practice across biomedical research."],matching:["Matching","Find people and organizations with the resources your project needs."],asks:["Ask Board","Share a specific research need or offer your team’s help."]};
 const feature="Mobility & rehabilitation";
 const tutorialPaper:Paper = catalog.find(p=>p.demoContactPartnerId) ?? catalog[0];
+const tutorialPartner=partners.find(partner=>partner.id===tutorialPaper.demoContactPartnerId)??partners[0];
+const tutorialConversation={kind:"partner",partner:tutorialPartner,study:tutorialPaper.title} as const;
 function currentView():View{return pages.find(p=>"#"+p.key===location.hash)?.key||"library";}
 function readLocal(key:string,fallback:unknown){try{return JSON.parse(localStorage.getItem(key)||"null")??fallback;}catch{return fallback;}}
 export default function Home(){
@@ -28,7 +30,9 @@ export default function Home(){
  const refreshVersion=useRef(0);
  const tutorialStep=typeof tutorial==="number"?tutorialSteps[tutorial]:undefined;
  const view=tutorialStep?.view??activeView;
- const openPaper=tutorialStep?.target==="study-contact"?tutorialPaper:paper;
+ const openPaper=tutorialStep?.target==="study-limits"||tutorialStep?.target==="study-contact"?tutorialPaper:paper;
+ const showingChat=tutorialStep?.target==="partner-message";
+ const openModal=showingChat?tutorialConversation:modal;
  const studies=[...catalog,...submitted];
  function onPublished(p:Paper){
    refreshVersion.current++;
@@ -62,21 +66,21 @@ export default function Home(){
  }
  const wanted=prioritiesFor(profile);const spotlight=partners.find(p=>wanted.includes(p.focus))||partners[0];
  const studyContact=openPaper?.demoContactPartnerId ? partners.find(partner=>partner.id===openPaper.demoContactPartnerId) : undefined;
- return <><a className="skip" href="#workspace">Skip to workspace</a><header className="top"><div className="nav-inner"><a className="wordmark" href="#library" onClick={e=>{e.preventDefault();go("library");}}><img src="./favicon.svg" alt=""/>Bridge</a><nav aria-label="Workspace">{pages.map(({key,name,icon:Icon})=><a key={key} href={"#"+key} aria-current={view===key?"page":undefined} onClick={e=>{e.preventDefault();go(key);}} className={view===key?"active":""}><Icon size={17}/>{name}</a>)}</nav><button className="profile-nav" onClick={()=>setModal({kind:"profile"})}><span className="avatar">{profile.name?profile.name.slice(0,1).toUpperCase():<UserRound size={16}/>}</span><span>{profile.name||"My profile"}</span><ChevronDown size={14}/></button></div></header>
+ return <><a className="skip" href="#workspace">Skip to workspace</a><header className="top"><div className="nav-inner"><a className="wordmark" href="#library" onClick={e=>{e.preventDefault();go("library");}}><img src="./favicon.svg" alt=""/>Bridge</a><nav aria-label="Workspace">{pages.map(({key,name,icon:Icon})=><a key={key} href={"#"+key} aria-current={view===key?"page":undefined} onClick={e=>{e.preventDefault();go(key);}} className={view===key?"active":""}><Icon size={17}/>{name}</a>)}</nav><button className="profile-nav" data-tutorial="my-profile" onClick={()=>setModal({kind:"profile"})}><span className="avatar">{profile.name?profile.name.slice(0,1).toUpperCase():<UserRound size={16}/>}</span><span>{profile.name||"My profile"}</span><ChevronDown size={14}/></button></div></header>
  <main className="wrap" id="workspace"><div className="page-intro"><div><h1>{headings[view][0]}</h1><p>{headings[view][1]}</p></div>{view==="library"&&<div className="library-actions"><button className="primary" onClick={()=>setSubmitting(true)}><Plus size={16}/>Submit research</button><button className="saved-short" onClick={()=>{setTopic("");setOnlySaved(true);setTimeout(()=>document.getElementById("results")?.scrollIntoView({behavior:"smooth"}),5);}}><Bookmark size={16}/>Saved studies <span>{saved.length}</span></button></div>}</div>
  {view==="library"&&<section className="featured-collection" aria-labelledby="collection-title"><div><div className="kicker"><Layers3 size={14}/>Featured collection</div><h2 id="collection-title">{feature}</h2></div><button onClick={()=>filterTopic(feature)}><BookOpen size={15}/>Explore collection</button></section>}
  <div className="content-grid"><div className="primary-col">
  {err&&<p className="error" role="alert">The live workspace couldn’t sync. <button className="text-btn" onClick={()=>refresh().catch(()=>setErr(true))}>Retry</button></p>}
- {view==="library"?<Research key={lastPublished} studies={studies} saved={saved} toggle={toggle} open={setPaper} topic={topic} setTopic={setTopic} onlySaved={onlySaved} setOnlySaved={setOnlySaved}/>:view==="matching"?<Directory profile={profile} context={context} open={setModal} sentCount={data.sent.length}/>:<Board data={data} profile={profile} open={setModal}/>}
+ {view==="library"?<Research key={lastPublished} studies={studies} saved={saved} toggle={toggle} open={setPaper} topic={topic} setTopic={setTopic} onlySaved={onlySaved} setOnlySaved={setOnlySaved}/>:view==="matching"?<Directory profile={profile} context={context} open={setModal} sentCount={data.sent.length} tutorialPartnerId={tutorialStep?tutorialPartner.id:undefined}/>:<Board data={data} profile={profile} open={setModal}/>}
  </div><aside><section className="rail-block profile-block"><div className="rail-heading"><Settings2 size={17}/><h2>My profile</h2></div><p>{profile.name?"Welcome, "+profile.name+".":"Choose your roles, research interests, and starting goal."}</p>{profile.name&&<p className="profile-info">{profile.roles.join(" · ")}<br/>{profile.goal}</p>}<button className="profile-action" onClick={()=>setModal({kind:"profile"})}>{profile.name?<Settings2 size={15}/>:<Plus size={16}/>}{profile.name?"Edit preferences":"Set up profile"}</button></section>
  {view==="library"&&<section className="rail-block"><div className="rail-heading"><Compass size={17}/><h2>Browse topics</h2></div>{topics.map(t=><button className={"topic-row "+(topic===t?"selected":"")} key={t} onClick={()=>filterTopic(t)}>{t}<span>{studies.filter(s=>s.topic===t).length}</span></button>)}</section>}
  {view!=="asks"&&<section className="rail-block"><div className="rail-heading"><MessageSquareText size={17}/><h2>From the Ask Board</h2></div>{data.posts.slice(0,2).map(p=><button key={p.id} className="rail-post" onClick={()=>setModal({kind:"post",post:p})}><span className="kicker">{p.kind}</span><strong>{p.title}</strong></button>)}<button className="text-btn" onClick={()=>go("asks")}>View all requests</button></section>}
  {view==="asks"&&<section className="rail-block"><div className="rail-heading"><UsersRound size={17}/><h2>Partner spotlight</h2></div><p>{spotlight.name}</p><button className="text-btn" onClick={()=>setModal({kind:"partner",partner:spotlight})}>View partner profile</button></section>}
  </aside></div><footer><span className="wordmark small"><img src="./favicon.svg" alt=""/>Bridge</span><span>Research workspace</span></footer></main>
- {modal?.kind==="profile"&&<Onboarding profile={profile} finish={finish} close={()=>setModal(null)} replayTutorial={replayTutorial}/>}
- {modal&&modal.kind!=="profile"&&<NetworkDialog key={modal.kind+("post" in modal?modal.post.id:"partner" in modal?modal.partner.id:"")} modal={modal} profile={profile} data={data} close={()=>setModal(null)} write={write}/>}
+ {openModal?.kind==="profile"&&<Onboarding profile={profile} finish={finish} close={()=>setModal(null)} replayTutorial={replayTutorial}/>}
+ {openModal&&openModal.kind!=="profile"&&<NetworkDialog key={showingChat?"tutorial-conversation":openModal.kind+("post" in openModal?openModal.post.id:"partner" in openModal?openModal.partner.id:"")} modal={openModal} profile={profile} data={data} close={()=>setModal(null)} write={write} previewMessage={showingChat?pilotQuestion:undefined}/>}
  {submitting&&<SubmitResearch close={()=>setSubmitting(false)} published={onPublished}/>}
- {openPaper&&!modal&&<StudyDialog key={openPaper.id} paper={openPaper} saved={saved.includes(openPaper.id)} toggle={()=>toggle(openPaper.id)} close={()=>setPaper(null)} browseMatching={()=>go("matching",openPaper.title)} connect={studyContact?()=>setModal({kind:"partner",partner:studyContact,study:openPaper.title,studyContact:true}):undefined}/>}
+ {openPaper&&!openModal&&<StudyDialog key={openPaper.id} paper={openPaper} saved={saved.includes(openPaper.id)} toggle={()=>toggle(openPaper.id)} close={()=>setPaper(null)} browseMatching={()=>go("matching",openPaper.title)} connect={studyContact?()=>setModal({kind:"partner",partner:studyContact,study:openPaper.title,studyContact:true}):undefined}/>}
  {toast&&<div className="toast" role="status"><Check size={16}/>{toast}</div>}
  {tutorial!==null&&<Tutorial stage={tutorial} advance={advanceTutorial} back={()=>{if(typeof tutorial==="number"&&tutorial>0)setTutorial(tutorial-1);}} skip={dismissTutorial}/>}
  </>

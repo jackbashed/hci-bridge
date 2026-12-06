@@ -1,27 +1,50 @@
 import {useEffect,useRef} from "react";
 
 const tutorialKey = "bridge-tutorial-v1";
+export const pilotQuestion = "Could your team cover weekends during the pilot?";
 
 export const tutorialSteps = [
   {
+    view: "library", target: "my-profile",
+    title: "Start with what you need",
+    problem: "A clinician looking for evidence and a researcher looking for a pilot site come to Bridge with different goals.",
+    help: "In My profile, you can choose your roles, interests, and where to start. Profile setup is optional, so you can explore right away.",
+  },
+  {
     view: "library", target: "research-filters",
-    title: "Find studies that fit",
-    copy: "Narrow the research library by topic, year, or patient population. Start with evidence that fits the people and setting you work with.",
+    title: "Find evidence for your patients",
+    problem: "A rehab team wants to test earlier movement after hip fracture. They need evidence from patients like theirs.",
+    help: "Filter by topic, year, or patient population to narrow the research library to studies worth reading.",
+  },
+  {
+    view: "library", target: "study-limits",
+    title: "See what the study can tell you",
+    problem: "Patients who moved sooner left the hospital earlier. Their underlying health could also explain part of that difference.",
+    help: "The study brief puts the findings beside who was studied and the study’s limitations. That helps the team decide what its own pilot needs to test.",
   },
   {
     view: "library", target: "study-contact",
-    title: "Ask about a study",
-    copy: "The study brief shows who was studied and what the findings can support. Connect with Researcher shows contact options for that paper.",
+    title: "Ask what the paper leaves open",
+    problem: "The team still needs practical details, such as how much staff training the protocol required.",
+    help: "Connect with Researcher shows contact options for the study. If Bridge has no contact listed, you can open the original paper or browse Matching.",
   },
   {
     view: "matching", target: "partner-fit",
-    title: "Find a partner who can help",
-    copy: "See what a partner can offer and what still needs confirming, such as weekend staffing, before you reach out.",
+    title: "Check if a partner can run the pilot",
+    problem: "Westfield offers a pilot site and a clinical lead. Weekend staffing still needs confirmation.",
+    help: "Matching puts what a partner can offer beside what you need to confirm, so you know which question to ask first.",
+  },
+  {
+    view: "matching", target: "partner-message",
+    title: "Turn a match into a next step",
+    problem: "The team needs an answer about weekend coverage before it can plan the pilot.",
+    help: "Message the partner with a specific question like the one shown here. Starting from a study keeps its title attached to the conversation.",
   },
   {
     view: "asks", target: "post-request",
-    title: "Ask for specific help",
-    copy: "Need a pilot site, recruitment help, or expertise? Post what your team needs and what you can offer so the right people can respond.",
+    title: "Ask the wider network",
+    problem: "The team has a protocol and can train staff. It still needs a rehab unit with weekend coverage.",
+    help: "Post what you need and what you can provide on the Ask Board so a team with the right resources can respond.",
   },
 ] as const;
 
@@ -78,9 +101,10 @@ export function Tutorial({stage,advance,back,skip}: {
       overlay.style.height = `${height}px`;
 
       const cardWidth = card.offsetWidth;
-      const cardHeight = card.offsetHeight;
+      const cardHeight = Math.min(card.scrollHeight + card.offsetHeight - card.clientHeight, height - margin * 2);
       let x = (width - cardWidth) / 2;
       let y = step ? height - cardHeight - margin : (height - cardHeight) / 2;
+      let maxCardHeight = height - margin * 2;
       const rect = anchor?.getBoundingClientRect();
       const boundary = anchor?.closest("dialog")?.getBoundingClientRect();
       const visible = rect && rect.top >= Math.max(top, boundary?.top ?? top) - 1
@@ -98,12 +122,15 @@ export function Tutorial({stage,advance,back,skip}: {
         x = (boxX + boxRight - cardWidth) / 2;
         const below = height - margin - boxBottom - gutter;
         const above = boxY - margin - gutter;
-        y = below >= cardHeight || below >= above ? boxBottom + gutter : boxY - gutter - cardHeight;
+        const placeBelow = below >= cardHeight || below >= above;
+        maxCardHeight = Math.max(110, placeBelow ? below : above);
+        y = placeBelow ? boxBottom + gutter : boxY - gutter - Math.min(cardHeight, maxCardHeight);
       }
 
       overlay.dataset.spotlight = visible ? "on" : "off";
+      overlay.style.setProperty("--tour-card-max-height", `${maxCardHeight}px`);
       overlay.style.setProperty("--tour-card-x", `${clamp(x, margin, width - cardWidth - margin)}px`);
-      overlay.style.setProperty("--tour-card-y", `${clamp(y, margin, height - cardHeight - margin)}px`);
+      overlay.style.setProperty("--tour-card-y", `${clamp(y, margin, height - Math.min(cardHeight, maxCardHeight) - margin)}px`);
     }
 
     function scheduleLayout() {
@@ -113,9 +140,10 @@ export function Tutorial({stage,advance,back,skip}: {
 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleLayout);
     const openFrame = requestAnimationFrame(() => {
-      // When a study brief opens, place the tour above that dialog in the top layer.
+      // Place the tour above any study brief or conversation in the top layer.
       overlay.showModal();
       primaryRef.current?.focus({preventScroll:true});
+      card.scrollTop = 0;
       if (step) anchor = document.querySelector<HTMLElement>(`[data-tutorial="${step.target}"]`);
       layout();
       observer?.observe(card);
@@ -124,11 +152,11 @@ export function Tutorial({stage,advance,back,skip}: {
 
       const rect = anchor.getBoundingClientRect();
       const height = viewport?.height ?? window.innerHeight;
-      const aim = Math.max(margin + 5, (height - card.offsetHeight - rect.height - gutter) / 2);
+      const aim = Math.max(margin + 5, (height - card.scrollHeight - rect.height - gutter) / 2);
       const distance = rect.top - (viewport?.offsetTop ?? 0) - aim;
       const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-      const studyDialog = anchor.closest("dialog");
-      if (studyDialog) studyDialog.scrollBy({top:distance, behavior});
+      const featureDialog = anchor.closest("dialog");
+      if (featureDialog) featureDialog.scrollBy({top:distance, behavior});
       else window.scrollBy({top:distance, behavior});
       scheduleLayout();
     });
@@ -159,7 +187,12 @@ export function Tutorial({stage,advance,back,skip}: {
         {step&&<button type="button" className="text-btn" onClick={skip}>Skip tutorial</button>}
       </div>
       <h2 id="tutorial-title">{step?.title ?? "Get to know Bridge"}</h2>
-      <p id="tutorial-copy">{step?.copy ?? "See how to find relevant research, connect with the right people, and get help moving a study into practice."}</p>
+      <div id="tutorial-copy" className="tutorial-copy">
+        {step?<>
+          <p><strong>The problem</strong>{step.problem}</p>
+          <p><strong>How Bridge helps</strong>{step.help}</p>
+        </>:<p>Follow a rehab team from finding evidence to planning a pilot. {tutorialSteps.length} short steps show where the team gets stuck and how Bridge helps.</p>}
+      </div>
       <div className="tutorial-actions">
         {stage === "welcome"&&<button type="button" onClick={skip}>Explore on my own</button>}
         {typeof stage === "number"&&stage > 0&&<button type="button" onClick={back}>Back</button>}
