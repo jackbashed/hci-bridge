@@ -8,8 +8,9 @@ export type Partner=typeof partners[number];
 export type Reply={id:string;parent:string;author:string;date:number;message:string};
 export type Inquiry={id:string;partner:string;author:string;date:number;message:string};
 export type Workspace={posts:BoardPost[];replies:Reply[];sent:Inquiry[]};
-export type Modal={kind:"profile"}|{kind:"new"}|{kind:"post";post:BoardPost}|{kind:"partner";partner:Partner;study?:string;studyContact?:boolean}|{kind:"sent"};
+export type Modal={kind:"profile"}|{kind:"new"}|{kind:"partner";partner:Partner;study?:string;studyContact?:boolean}|{kind:"sent"};
 export type Write=(payload:Record<string,string>)=>Promise<void>;
+export const discussionHref = (id: string) => `#asks/${encodeURIComponent(id)}`;
 const priorities:Record<string,string>={"Researcher or trainee":"Pilot site","Clinician or practitioner":"Pilot site","Study coordinator":"Recruitment","Health system or pilot site":"Pilot site","Patient, caregiver or advocate":"Community input","Community organization":"Community input","Startup or industry partner":"Funding","Funder or investor":"Funding","Tech transfer team":"Funding"};
 export function prioritiesFor(profile:Profile){return profile.roles.map(r=>priorities[r]).filter(Boolean);}
 export function Directory({profile,open,sentCount,context,tutorialPartnerId}:{profile:Profile;open:(m:Modal)=>void;sentCount:number;context:string;tutorialPartnerId?:string}) {
@@ -25,22 +26,82 @@ export function Board({data,open,profile}:{data:Workspace;open:(m:Modal)=>void;p
  const [q,setQ]=useState(""),[kind,setKind]=useState(""),[sort,setSort]=useState(profile.roles.length?"Relevant first":"Newest first"); const wanted=prioritiesFor(profile);
  const list=data.posts.filter(p=>(!kind||p.kind===kind)&&[p.title,p.author,p.offer,p.need].join(" ").toLowerCase().includes(q.toLowerCase().trim())).sort((a,b)=>(sort==="Relevant first"?Number(wanted.includes(b.kind))-Number(wanted.includes(a.kind)):0)||b.date-a.date);
  return <section><div className="section-head"><h2>Open requests</h2><button className="primary" data-tutorial="post-request" onClick={()=>open({kind:"new"})}><Plus size={17}/>Post a request</button></div><div className="tools"><SearchBox hint="Search requests or teams" value={q} onChange={setQ}/><Select label="Request type" value={kind} onChange={setKind} options={kinds} placeholder="All needs"/></div><div className="list-meta"><span>{list.length} requests</span><Select label="Request order" value={sort} onChange={setSort} options={["Newest first","Relevant first"]}/></div>
- {list.map(p=><article className="study-row" key={p.id}><div className="eyeline"><span className="square amber"/>{p.kind}<i/><span className="submeta">{fmt(p.date)}</span></div><h3><button onClick={()=>open({kind:"post",post:p})}>{p.title}</button></h3><div className="citation">{p.author}</div><p>{p.need}</p><button className="text-btn" onClick={()=>open({kind:"post",post:p})}><MessageSquare size={15}/>View request · {data.replies.filter(r=>r.parent===p.id).length} replies</button></article>)}
+ {list.map(post=>{
+   const href=discussionHref(post.id);
+   const count=data.replies.filter(reply=>reply.parent===post.id).length;
+   return <article className="study-row" key={post.id}>
+     <div className="eyeline"><span className="square amber"/>{post.kind}<i/><span className="submeta">{fmt(post.date)}</span></div>
+     <h3><a className="discussion-title-link" href={href}>{post.title}</a></h3>
+     <div className="citation">{post.author}</div><p>{post.need}</p>
+     <a className="text-btn" href={href}><MessageSquare size={15}/>View discussion · {count} {count===1?"reply":"replies"}</a>
+   </article>;
+ })}
  {!list.length&&<Empty><h3>No requests found</h3><button onClick={()=>{setKind("");setQ("");}}>Clear filters</button></Empty>}</section>;
 }
+export function Discussion({post,replies,name,write}: {
+  post: BoardPost;
+  replies: Reply[];
+  name: string;
+  write: Write;
+}) {
+  const responses = replies.filter(reply => reply.parent === post.id).sort((a, b) => a.date - b.date);
+
+  return <>
+    <header className="discussion-intro">
+      <p className="eyeline"><span className="square amber"/>{post.kind}<i/><span className="submeta">{fmt(post.date)}</span></p>
+      <h1 tabIndex={-1}>{post.title}</h1>
+      <p className="citation">Posted by {post.author}</p>
+    </header>
+    <div className="discussion-layout">
+      <div className="discussion-body">
+        <dl className="facts discussion-facts">
+          <div><dt>Team needs</dt><dd>{post.need}</dd></div>
+          <div><dt>Team provides</dt><dd>{post.offer}</dd></div>
+        </dl>
+        <section className="discussion-replies" aria-labelledby="discussion-replies">
+          <h2 id="discussion-replies">Replies ({responses.length})</h2>
+          {responses.length ? responses.map(reply => <article className="reply" key={reply.id}>
+            <strong>{reply.author}</strong><small>{fmt(reply.date)}</small><p>{reply.message}</p>
+          </article>) : <p className="muted">No replies yet.</p>}
+        </section>
+      </div>
+      <section className="discussion-compose" aria-labelledby="discussion-compose">
+        <h2 id="discussion-compose">Add a reply</h2>
+        <BoardForm mode="reply" name={name} submit={async fields=>{
+          await write({...fields,op:"reply",parent:post.id});
+        }}/>
+      </section>
+    </div>
+  </>;
+}
+
 function BoardForm({mode,name,submit}:{mode:"post"|"reply";name:string;submit:(fields:Record<string,string>)=>Promise<void>}){
- const [busy,setBusy]=useState(false),[err,setErr]=useState(""),[id]=useState(()=>crypto.randomUUID());
+ const [busy,setBusy]=useState(false),[err,setErr]=useState("");
+ const attempt=useRef<{payload:string;id:string}|null>(null);
  async function handle(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy)return; const form=e.currentTarget;
   const fields=Object.fromEntries(Array.from(new FormData(form).entries()).map(([k,v])=>[k,String(v).trim()]));
   if(Object.values(fields).some(v=>!v)){setErr("Fill in each field before continuing.");return;}
-  setBusy(true);setErr("");try {await submit({...fields,id});}catch{setErr("Your update could not be confirmed. Try again.");}finally{setBusy(false);}
+  // The workspace may save the update before the confirmation arrives.
+  const payload=JSON.stringify(fields);
+  if(attempt.current?.payload!==payload)attempt.current={payload,id:crypto.randomUUID()};
+  setBusy(true);setErr("");
+  try {
+    await submit({...fields,id:attempt.current.id});
+    attempt.current=null;
+    const message=form.elements.namedItem("message");
+    if(message instanceof HTMLTextAreaElement)message.value="";
+  } catch {
+    setErr("Your update could not be confirmed. Try again.");
+  } finally {
+    setBusy(false);
+  }
  }
- return <form onSubmit={handle}><label className="formlabel">Your name or team<input name="author" defaultValue={name} required maxLength={80} autoComplete="name"/></label>{mode==="post"?<>
+ return <form onSubmit={handle}><label className="formlabel">Your name or team<input name="author" defaultValue={name} readOnly={busy} required maxLength={80} autoComplete="name"/></label>{mode==="post"?<>
  <label className="formlabel">Request title<input name="title" maxLength={140} required placeholder="e.g. Clinical site for a six-week pilot"/></label>
  <label className="formlabel">Type of help<select name="kind" required>{kinds.map(k=><option key={k}>{k}</option>)}</select></label>
  <label className="formlabel">What do you need?<textarea name="need" maxLength={1800} required rows={3}/></label>
- <label className="formlabel">What can your team provide?<textarea name="offer" maxLength={1800} required rows={3}/></label></>:<label className="formlabel">How can you help?<textarea name="message" maxLength={1800} required rows={4} placeholder="Describe what you can offer and your next step."/></label>}
+ <label className="formlabel">What can your team provide?<textarea name="offer" maxLength={1800} required rows={3}/></label></>:<label className="formlabel">Your reply<textarea name="message" maxLength={1800} readOnly={busy} required rows={4} placeholder="Ask a question or share how you can help."/></label>}
  {err&&<p role="alert" className="error">{err}</p>}<div className="form-actions"><button disabled={busy} className="primary"><Send size={15}/>{busy?"Saving…":mode==="post"?"Publish request":"Post reply"}</button></div></form>;
 }
 
@@ -160,6 +221,4 @@ export function NetworkDialog({modal,close,data,write,profile,previewMessage}:{m
       <button className="primary" onClick={()=>setCompose(true)}><MessageSquare size={17}/>Message partner</button>}
   </Dialog>;
  }
- const p=modal.post; const responses=data.replies.filter(r=>r.parent===p.id);
- return <Dialog title={p.title} close={close}><div className="kicker">{p.kind} · {fmt(p.date)}</div><h2>{p.title}</h2><div className="citation">{p.author}</div><dl className="facts"><div><dt>Team needs</dt><dd>{p.need}</dd></div><div><dt>Team provides</dt><dd>{p.offer}</dd></div></dl><h3>Replies ({responses.length})</h3>{responses.map(r=><div className="reply" key={r.id}><strong>{r.author}</strong><small>{fmt(r.date)}</small><p>{r.message}</p></div>)}{compose?<BoardForm mode="reply" name={profile.name} submit={async f=>{await write({...f,op:"reply",parent:p.id});setCompose(false);}}/>:<button className="primary" onClick={()=>setCompose(true)}><MessageSquare size={16}/>Offer help</button>}</Dialog>
 }

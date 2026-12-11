@@ -8,7 +8,7 @@ export const tutorialSteps = [
     view: "library", target: "my-profile",
     title: "Start with what you need",
     problem: "A clinician looking for evidence and a researcher looking for a pilot site come to Bridge with different goals.",
-    help: "In My profile, you can choose your roles, interests, and where to start. Profile setup is optional, so you can explore right away.",
+    help: "Use the profile button in the top bar to choose your roles, interests, and where to start. You can also explore right away.",
   },
   {
     view: "library", target: "research-filters",
@@ -44,7 +44,7 @@ export const tutorialSteps = [
     view: "asks", target: "post-request",
     title: "Ask the wider network",
     problem: "The team has a protocol and can train staff. It still needs a rehab unit with weekend coverage.",
-    help: "Post what you need and what you can provide on the Ask Board so a team with the right resources can respond.",
+    help: "Post what you need and what you can provide. Each request has a discussion page where teams can ask questions and offer help.",
   },
 ] as const;
 
@@ -67,17 +67,19 @@ export function rememberTutorial() {
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 
-export function Tutorial({stage,advance,back,skip}: {
+export function Tutorial({stage,advance,back,skip,setupProfile}: {
   stage: "welcome" | number;
   advance: () => void;
   back: () => void;
   skip: () => void;
+  setupProfile?: () => void;
 }) {
   const overlayRef = useRef<HTMLDialogElement>(null);
   const cardRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const step = typeof stage === "number" ? tutorialSteps[stage] : undefined;
   const isLast = stage === tutorialSteps.length - 1;
+  const showSetup = isLast && setupProfile !== undefined;
 
   useEffect(() => {
     const overlay = overlayRef.current;
@@ -196,9 +198,10 @@ export function Tutorial({stage,advance,back,skip}: {
       <div className="tutorial-actions">
         {stage === "welcome"&&<button type="button" onClick={skip}>Explore on my own</button>}
         {typeof stage === "number"&&stage > 0&&<button type="button" onClick={back}>Back</button>}
-        <button type="button" ref={primaryRef} className="primary" onClick={advance}>
+        <button type="button" ref={primaryRef} className={showSetup ? undefined : "primary"} onClick={advance}>
           {stage === "welcome" ? "Start tutorial" : isLast ? "Start exploring" : "Next"}
         </button>
+        {showSetup&&<button type="button" className="primary" onClick={setupProfile}>Set up profile</button>}
       </div>
     </section>
   </dialog>;
